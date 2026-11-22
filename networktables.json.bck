@@ -1,0 +1,44 @@
+[
+  {
+    "name": "\/TrimTables\/HID_Driver\/ExpoX",
+    "type": "double",
+    "value": 0.3,
+    "properties": {"persistent": true}
+  },
+  {
+    "name": "\/TrimTables\/HID_Driver\/ExpoY",
+    "type": "double",
+    "value": 0.3,
+    "properties": {"persistent": true}
+  },
+  {
+    "name": "\/TrimTables\/HID_Driver\/ExpoRot",
+    "type": "double",
+    "value": 0.9,
+    "properties": {"persistent": true}
+  },
+  {
+    "name": "\/TrimTables\/HID_Driver\/DeadZone",
+    "type": "double",
+    "value": 0.05,
+    "properties": {"persistent": true}
+  },
+  {
+    "name": "\/TrimTables\/HID_Driver\/SlewX",
+    "type": "double",
+    "value": 0.5,
+    "properties": {"persistent": true}
+  },
+  {
+    "name": "\/TrimTables\/HID_Driver\/SlewY",
+    "type": "double",
+    "value": 0.5,
+    "properties": {"persistent": true}
+  },
+  {
+    "name": "\/TrimTables\/HID_Driver\/SlewRot",
+    "type": "double",
+    "value": 0.5,
+    "properties": {"persistent": true}
+  }
+]
