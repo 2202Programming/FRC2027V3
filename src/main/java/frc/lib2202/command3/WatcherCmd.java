@@ -14,8 +14,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 import org.wpilib.command3.Command;
-import org.wpilib.command3.Coroutine;
-import org.wpilib.command3.Scheduler;
+//import org.wpilib.command3.Scheduler;
 import org.wpilib.command3.button.RobotModeTriggers;
 import org.wpilib.networktables.GenericPublisher;
 import org.wpilib.networktables.NetworkTable;
@@ -32,18 +31,28 @@ import org.wpilib.networktables.Topic;
  * WIP - convert to nt4 pub/sub api
  */
 @SuppressWarnings("WPILib.NoDiscard")
-public abstract class WatcherCmd implements Command {
+public abstract class WatcherCmd  {
   /** Creates a new Watcher. */
   final NetworkTable table;
   final List< Entry> entries = new ArrayList<Entry>();
+
+  String name;  // not sure if we need this, artifact of subsystem
   
   public WatcherCmd() {
     String name = getTableName();
     //better name for the watcher cmd
     setName(name+":WatchCmd");
     this.table = NetworkTableInstance.getDefault().getTable(name);
-    //auto schedule the watcher, if we create it, run it.
-    Scheduler.getDefault().schedule(this);
+    
+
+    //TODO: one of these should work - needs testing
+    //1) auto schedule the watcher, if we create it, run it.
+    //Scheduler.getDefault().schedule(this.watcherCmd());
+
+    //2) should bind so runs regardless of opmode
+    RobotModeTriggers.disabled()
+        .whileTrue(this.watcherCmd());
+
   }
 
   // addEntry functions
@@ -65,6 +74,9 @@ public abstract class WatcherCmd implements Command {
     return false;
   }
 
+  public void setName(String name){
+    this.name = name;
+  }
   /**
    * Create NetworkTables here via override (old pattern)
    * or use addEntry() and it will be handled and this no-op funcion is used.
@@ -136,8 +148,8 @@ public abstract class WatcherCmd implements Command {
     return table;
   }
 
-  //TODO: fix name
-  public Command foo() {
+  
+  public Command watcherCmd() {
     return Command.noRequirements(coroutine -> {
       ntcreate();
 
@@ -147,7 +159,7 @@ public abstract class WatcherCmd implements Command {
         coroutine.yield();
       }
 
-    }).named("WatcherCmdbase");
+    }).named("WatcherCmdbase:"+this.name);
   }
 
   
