@@ -573,7 +573,7 @@ public class NeoServo implements VelocityControlled {
     }
 
     public Command getWatcher() {
-        return new NeoWatcher();
+        return new NeoWatcher().watcherCmd();
     }
 
     @SuppressWarnings("WPILib.NoDiscard")
