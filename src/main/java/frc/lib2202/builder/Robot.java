@@ -13,8 +13,8 @@ import java.util.Comparator;
 
 import org.wpilib.system.Filesystem;
 import org.wpilib.framework.TimedRobot;
-import org.wpilib.command2.Command;
-import org.wpilib.command2.CommandScheduler;
+import org.wpilib.command3.Command;
+import org.wpilib.command3.Scheduler;
 
 // Use this version of Robot with the library.
 // RobotSpec_<year> can supply added code for any transition point
@@ -37,7 +37,7 @@ public class Robot extends TimedRobot {
   public void robotPeriodic() {
     // call our robot spec's periodic
     m_IRobotSpec.periodic();
-    CommandScheduler.getInstance().run();
+    Scheduler.getDefault().run();
   }
 
   @Override
@@ -60,7 +60,7 @@ public class Robot extends TimedRobot {
     m_autonomousCommand = m_robotContainer.getAutonomousCommand();
     m_IRobotSpec.autonomousInit();
     if (m_autonomousCommand != null) {
-      CommandScheduler.getInstance().schedule(m_autonomousCommand);
+      Scheduler.getDefault().schedule(m_autonomousCommand);
     }
   }
 
@@ -75,9 +75,7 @@ public class Robot extends TimedRobot {
 
   @Override
   public void teleopInit() {
-    if (m_autonomousCommand != null) {
-      m_autonomousCommand.cancel();
-    }
+    // autocommand cancel removed for v3, should be handled at opmode level
     // call any robot spec'd teleOpInit needed by the bot.
     m_IRobotSpec.teleopInit();
   }
@@ -93,7 +91,7 @@ public class Robot extends TimedRobot {
 
   @Override
   public void utilityInit() {
-    CommandScheduler.getInstance().cancelAll();
+    Scheduler.getDefault().cancelAll();
   }
 
   @Override

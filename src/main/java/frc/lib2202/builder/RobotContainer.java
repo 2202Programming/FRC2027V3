@@ -5,8 +5,8 @@
 package frc.lib2202.builder;
 
 import org.wpilib.tunable.Selectable;
-import org.wpilib.command2.Command;
-import org.wpilib.command2.Subsystem;
+import org.wpilib.command3.Command;
+import org.wpilib.command3.Mechanism;
 import org.wpilib.driverstation.internal.DriverStationBackend;
 
 /**
@@ -17,12 +17,12 @@ import org.wpilib.driverstation.internal.DriverStationBackend;
  * needed spec is identified by the RIO serial number.
  */
 public class RobotContainer {
-  public String LIB2202_VERSION = "2.0.0 systemCore";   // version systemcore
+  public String LIB2202_VERSION = "2.0.0 systemCore_cmd3";   // version systemcore
 
   static RobotContainer rc;   //singleton
 
   //selected config (list of sub-systems) identified by RIO serial number
-  final SubsystemConfig m_subsystemConfig;
+  final MechanismConfig m_MechanismConfig;
   final Selectable<Command> m_autoChooser;
   
   // Static API for accessing the robot's sub-systems.
@@ -30,57 +30,57 @@ public class RobotContainer {
   // The following methods are unchecked, but the SystemConfig class does
   // check the types internally.
 
-  /** Use the string name when there are multiple instances of a subsystem,
+  /** Use the string name when there are multiple instances of a Mechanism,
    * for example, having multiple limelights or odometry estimators.
   */
   @SuppressWarnings("unchecked")
-  public static <T> T getSubsystem(String name) {
-    return (T) rc.m_subsystemConfig.getSubsystem(name);
+  public static <T> T getMechanism(String name) {
+    return (T) rc.m_MechanismConfig.getMechanism(name);
   }
 
   @SuppressWarnings("unchecked")
-  public static <T extends Subsystem> T getSubsystemOrNull(String name) {
-    return (T) rc.m_subsystemConfig.getObjectOrNull(name);
+  public static <T extends Mechanism> T getMechanismOrNull(String name) {
+    return (T) rc.m_MechanismConfig.getObjectOrNull(name);
   }
 
-  // Use this when there is only one instance of the Subsystem - preferred
+  // Use this when there is only one instance of the Mechanism - preferred
   @SuppressWarnings("unchecked")
-  public static <T extends Subsystem> T getSubsystem(Class<T> clz) {
-    return (T) rc.m_subsystemConfig.getSubsystem(clz);
+  public static <T extends Mechanism> T getMechanism(Class<T> clz) {
+    return (T) rc.m_MechanismConfig.getMechanism(clz);
   }
 
-  // Use this when there is only one instance of the Subsystem and can deal with
+  // Use this when there is only one instance of the Mechanism and can deal with
   // nulls in the context. It bypasses NPE checks, so you can handle configurations
-  // that may not have the requested subsystem.
+  // that may not have the requested Mechanism.
   @SuppressWarnings("unchecked")
-  public static <T extends Subsystem> T getSubsystemOrNull(Class<T> clz) {
-    return (T) rc.m_subsystemConfig.getObjectOrNull(clz.getSimpleName());
+  public static <T extends Mechanism> T getMechanismOrNull(Class<T> clz) {
+    return (T) rc.m_MechanismConfig.getObjectOrNull(clz.getSimpleName());
   }
 
-  // Use this form when the RobotContainer object is NOT a Subsystem but some
+  // Use this form when the RobotContainer object is NOT a Mechanism but some
   // other type of object.
   @SuppressWarnings("unchecked")
   public static <T> T getObject(String name) {
-    return (T) rc.m_subsystemConfig.getObject(name);
+    return (T) rc.m_MechanismConfig.getObject(name);
   }
 
-  // Use this form when the RobotContainer object is NOT a Subsystem, and you can
+  // Use this form when the RobotContainer object is NOT a Mechanism, and you can
   // deal with nulls.
   @SuppressWarnings("unchecked")
   public static <T> T getObjectOrNull(String name) {
-    return (T) rc.m_subsystemConfig.getObjectOrNull(name);
+    return (T) rc.m_MechanismConfig.getObjectOrNull(name);
   }
 
-  public static boolean hasSubsystem(Class<? extends Subsystem> clz) {
-    return rc.m_subsystemConfig.hasSubsystem(clz);
+  public static boolean hasMechanism(Class<? extends Mechanism> clz) {
+    return rc.m_MechanismConfig.hasMechanism(clz);
   }
 
   public static IRobotSpec getRobotSpecs() {
-    return rc.m_subsystemConfig.getRobotSpec();
+    return rc.m_MechanismConfig.getRobotSpec();
   }
 
   public static String getRobotName() {
-    return rc.m_subsystemConfig.m_robot_name;
+    return rc.m_MechanismConfig.m_robot_name;
   }
 
   /**
@@ -94,7 +94,7 @@ public class RobotContainer {
     // use serial number to set the proper config, use env or static set in Main.java
     // For sim debug, set in Debug:main powershell:   $env:serialnum ='123412341234'   
     String serialnum =  System.getenv("serialnum");
-    m_subsystemConfig = SubsystemConfig.SetConfig(serialnum);
+    m_MechanismConfig = MechanismConfig.SetConfig(serialnum);
     IRobotSpec spec = getRobotSpecs();
 
     // Copy deploy files to root if required
@@ -103,7 +103,7 @@ public class RobotContainer {
       Robot.copyFiles(deploy_dir);
     }
 
-    SubsystemConfig.constructAll();
+    MechanismConfig.constructAll();
     // Quiet some of the noise
     DriverStationBackend.silenceJoystickConnectionAlert(true);
     

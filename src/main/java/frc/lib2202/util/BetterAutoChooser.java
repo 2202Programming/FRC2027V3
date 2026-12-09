@@ -7,8 +7,7 @@ package frc.lib2202.util;
 import java.util.HashMap;
 import java.util.Map;
 
-import org.wpilib.command2.Command;
-import org.wpilib.command2.Commands;
+import org.wpilib.command3.Command;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.MatchState;
 import org.wpilib.math.geometry.Pose2d;

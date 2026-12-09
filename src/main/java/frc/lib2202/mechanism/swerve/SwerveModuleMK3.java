@@ -1,0 +1,520 @@
+package frc.lib2202.mechanism.swerve;
+
+import static frc.lib2202.Constants.DEGperRAD;
+import static frc.lib2202.Constants.DT;
+
+import org.wpilib.command3.Command;
+import org.wpilib.driverstation.RobotState;
+import org.wpilib.math.filter.LinearFilter;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.kinematics.SwerveModulePosition;
+import org.wpilib.math.kinematics.SwerveModuleVelocity;
+import org.wpilib.math.system.DCMotor;
+import org.wpilib.networktables.NetworkTable;
+import org.wpilib.networktables.NetworkTableEntry;
+import org.wpilib.units.BaseUnits;
+import org.wpilib.units.measure.Angle;
+
+import com.ctre.phoenix6.StatusSignal;
+import com.ctre.phoenix6.hardware.CANcoder;
+import com.ctre.phoenix6.sim.CANcoderSimState;
+import com.revrobotics.PersistMode;
+import com.revrobotics.REVLibError;
+import com.revrobotics.RelativeEncoder;
+import com.revrobotics.ResetMode;
+import com.revrobotics.sim.SparkFlexSim;
+import com.revrobotics.sim.SparkMaxSim;
+import com.revrobotics.sim.SparkRelativeEncoderSim;
+import com.revrobotics.spark.ClosedLoopSlot;
+import com.revrobotics.spark.FeedbackSensor;
+import com.revrobotics.spark.SparkBase;
+import com.revrobotics.spark.SparkClosedLoopController;
+import com.revrobotics.spark.SparkFlex;
+import com.revrobotics.spark.SparkLowLevel.ControlType;
+import com.revrobotics.spark.SparkMax;
+import com.revrobotics.spark.SparkSim;
+import com.revrobotics.spark.config.SparkBaseConfig;
+import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
+import com.revrobotics.spark.config.SparkFlexConfig;
+import com.revrobotics.spark.config.SparkMaxConfig;
+
+import frc.lib2202.Constants;
+import frc.lib2202.builder.IRobotSpec;
+import frc.lib2202.builder.Robot;
+import frc.lib2202.builder.RobotContainer;
+import frc.lib2202.builder.RobotLimits;
+import frc.lib2202.command3.WatcherCmd;
+import frc.lib2202.mechanism.swerve.config.ChassisConfig;
+import frc.lib2202.util.ModMath;
+import frc.lib2202.util.PIDFController;
+
+public class SwerveModuleMK3 {
+  public final String NT_Name = "DriveModules";
+  @SuppressWarnings("rawtypes")
+  final Class mType;   // either SparkMax or SparkFlex
+
+  // PID slot for angle and drive pid on SmartMax controller
+  final ClosedLoopSlot kSlot = ClosedLoopSlot.kSlot0;
+
+  // Chassis config used for geometry and pathing math
+  private final ChassisConfig cc;
+
+  // Rev devices
+  private final SparkBase driveMotor;
+  private final SparkBaseConfig driveCfg;
+  private final SparkBase angleMotor;
+  private final SparkBaseConfig angleCfg;
+  private final SparkClosedLoopController driveMotorPID;
+  private final SparkClosedLoopController angleMotorPID; // sparkmax PID can only use internal NEO encoders
+  private final RelativeEncoder angleEncoder; // aka internalAngle
+  private final RelativeEncoder driveEncoder;
+  private final double wheelFactor;    // factor used to account for wheelwear
+
+  // conversion factors, now external to controller, controller uses rotations, rpm
+  private final double CF_drv_pos;    // [eng units] = CF * [motor units]
+  private final double CF_drv_vel;    // [eng units] = CF * [motor units]
+  private final double CF_ang_pos;    // [eng units] = CF * [motor units]
+  @SuppressWarnings ("unused")        // position control via controller pid
+  private final double CF_ang_vel;    // [eng units] = CF * [motor units]
+
+  // CTRE devices
+  private final CANcoder absEncoder; // aka externalAngle (external to Neo/Smartmax)
+  private double angleCmdInvert;
+
+  /**
+   * Warning CANCoder and CANEncoder are very close in name but very different.
+   * 
+   * CANCoder: CTRE, absolute position mode, +/- 180 CCW= positive CANEncoder:
+   * RevRobotics, relative position only, must configure to CCW based on side &
+   * gearing Continous positon so postion can be greater than 180 because it can
+   * "infinitely" rotate. Cannot be inverted in Brushless mode, must invert motor
+   * 
+   */
+
+  // NetworkTables
+  String NTPrefix;
+
+  // m_ -> measurements made every period - public so they can be pulled for
+  // network tables...
+  double m_internalAngle; // measured Neo unbounded [deg]
+  double m_internalAngleMod;  //modulo
+  double m_externalAngle; // measured CANCoder bounded +/-180 [deg]
+  double m_velocity; // measured velocity [wheel's-units/s] [m/s]
+  double m_position; // measure wheel positon for calibraiton [m]
+  double m_angle_target; // desired angle bounded, from state [deg]
+  double m_angle_delta;  // delta angle being commanded [deg]
+  double m_vel_target;   // desired velocity [wheel's-units/s] [m/s]
+  /**
+   * SwerveModuleMK3 -
+   * 
+   * SmartMax controllers used for angle and velocity motors.
+   * 
+   * SmartMax Velocity mode is used to close the velocity loop. Units will match
+   * the units of the drive-wheel-diameter.
+   * 
+   * Angle in degrees is controlled using position mode on the SmartMax. The angle
+   * positon is not constrainted to +/- 180 degrees because the Neo has 32bit
+   * float resolution, so we can just let the postion grow or shrink based on the
+   * how many degrees we need to change. We could rotate 1000's of time without
+   * going past the resolution of the SmartMax's position tracking. [deg]
+   * 
+   * Example: cmd_angle = 175 ==> 175 + (n * 360) where -Turns < n < Turns ==> ...
+   * -545 == -185 == 175 == 535 == 895 ...
+   * 
+   * Minimum number of turns in one direction before we would have to consider
+   * overflow: Turns = posBitResolution / encoder-counts Turns = 2^23 / (42*12.8)
+   * = 15,603
+   * 
+   * Batteries will need changing before then.
+   * 
+   * wheelfactor - nominally 1.0, but can be set to account for wear.  .95 wheel 5% smaller.
+   * 
+   */
+  public String myprefix;
+
+  // Signature for flex
+  public SwerveModuleMK3(SparkFlex driveMtr, SparkFlex angleMtr, CANcoder absEnc,
+  boolean invertAngleMtr, boolean invertAngleCmd, boolean invertDrive, String prefix, double wheelFactor) {
+    this(SparkFlex.class, driveMtr,  angleMtr, absEnc, invertAngleMtr, invertAngleCmd, invertDrive, prefix, wheelFactor );
+
+  }
+  // Contructor for original SparkMax
+  public SwerveModuleMK3(SparkMax driveMtr, SparkMax angleMtr, CANcoder absEnc,
+  boolean invertAngleMtr, boolean invertAngleCmd, boolean invertDrive, String prefix, double wheelFactor) {
+    this(SparkMax.class, driveMtr,  angleMtr, absEnc, invertAngleMtr, invertAngleCmd, invertDrive, prefix, wheelFactor );
+    }
+  
+  // generalized
+  public SwerveModuleMK3(
+    @SuppressWarnings("rawtypes") Class mType, 
+      SparkBase driveMtr, SparkBase angleMtr, CANcoder absEnc,
+      boolean invertAngleMtr, boolean invertAngleCmd, boolean invertDrive, String prefix, double wheelfactor) {
+    this.mType = mType;
+    driveMotor = driveMtr;
+    angleMotor = angleMtr;
+    absEncoder = absEnc;
+    myprefix = prefix;
+    this.wheelFactor = wheelfactor;
+
+    IRobotSpec specs = RobotContainer.getRobotSpecs();
+    RobotLimits limits = specs.getRobotLimits();
+
+    // cc is the chassis config for all our pathing math
+    cc = specs.getChassisConfig();
+    
+    // account for command sign differences if needed
+    angleCmdInvert = (invertAngleCmd) ? -1.0 : 1.0;
+    
+    // Conversion Factors now external for SparkMax/Flex
+    CF_drv_pos = wheelFactor * Math.PI * cc.wheelDiameter / cc.kDriveGR;  // mo-rot to wheel units [m/rot]
+    CF_drv_vel = CF_drv_pos / 60.0;                                       // mo-rpm wheel units [m/rps]
+
+    driveCfg = (mType == SparkMax.class) ? new SparkMaxConfig() : new SparkFlexConfig();
+    // Drive Motor config
+    driveCfg.inverted(invertDrive)
+            .idleMode(IdleMode.kBrake)
+            .smartCurrentLimit(limits.driveStallAmp, limits.freeAmp);
+    driveCfg.closedLoop.feedbackSensor(FeedbackSensor.kPrimaryEncoder);
+
+    // finish pid and config 
+    cc.drivePIDF.copyTo(driveMtr, driveCfg, kSlot); // velocity mode
+    driveMotor.configure(driveCfg, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
+    driveMotorPID = driveMotor.getClosedLoopController();
+    driveEncoder = driveMotor.getEncoder();   
+    setDrivePosition(0.0);
+    
+    sleep(100);
+    // Angle Motor config
+    CF_ang_pos = 360.0 / cc.kSteeringGR;
+    CF_ang_vel = CF_ang_pos / 60.0;
+
+    angleCfg = (mType == SparkMax.class) ? new SparkMaxConfig() : new SparkFlexConfig();
+    angleCfg.inverted(invertAngleMtr)
+            .idleMode(IdleMode.kCoast)
+            .smartCurrentLimit(limits.angleStallAmp, limits.freeAmp);
+            // .encoder // set angle endcoder to return values in deg and deg/s
+            //   .positionConversionFactor(360.0 / cc.kSteeringGR) // mo-rotations to degrees
+            //   .velocityConversionFactor(360.0 / cc.kSteeringGR / 60.0); // rpm to deg/s  
+    angleCfg.closedLoop.feedbackSensor(FeedbackSensor.kPrimaryEncoder);
+
+    //finish angle controller
+    cc.anglePIDF.copyTo(angleMtr, angleCfg, kSlot);
+    angleMotor.configure(angleCfg, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
+    angleMotorPID = angleMotor.getClosedLoopController();
+    angleEncoder = angleMotor.getEncoder();
+
+    NTPrefix = "MK3-" + myprefix + " CAN(ang=" + angleMtr.getDeviceId() + 
+                                    ", drv=" +driveMtr.getDeviceId()+")";    
+    calibrate();
+    simulationInit(specs);
+    getWatcher();
+  }
+
+  // PID accessor for use in Test/Tune Commands
+  public void setDrivePID(PIDFController temp) {
+    temp.copyTo(driveMotor, driveCfg, kSlot);
+  }
+
+  public void setAnglePID(PIDFController temp) {
+    temp.copyTo(angleMotor, angleCfg, kSlot);
+  }
+
+  /**
+   * calibrate() - aligns Neo internal position with absolute encoder. This needs
+   * to be done at power up, or when the unbounded encoder gets close to its
+   * overflow point.
+   * 
+   * CanCoder note:  
+   *    absolutePosition -  +-.5 range (-=180 deg) and includes the mag offset correction
+   *    normal position - has own offset, created by setting its position, so there are two offsets.
+   *                    - position (user offset) is calculated from diff of absPos and set value (I think)
+   *                    - normal position will grow to count total rotations, so mod math is needed
+   *                      if you want to use it on +/- 180 range.
+   *  
+   */
+  void calibrate() {
+    // read absEncoder position, set internal angleEncoder to that value adjust for cmd inversion.
+    StatusSignal<Angle> abspos_deg = absEncoder.getAbsolutePosition().waitForUpdate(1.0);
+    double cc_pos = angleCmdInvert * abspos_deg.getValue().in(BaseUnits.AngleUnit) * DEGperRAD;
+    double after = -9999.0;
+    double before = -9999.9;
+    int count = 0;
+    REVLibError angEncErr = REVLibError.kError;
+    while ( (angEncErr != REVLibError.kOk) && Math.abs(after - cc_pos ) > 0.1 && count < 5)
+    {
+      before = angleEncoder.getPosition().get();
+      angEncErr =  angleEncoder.setPosition(cc_pos);
+      sleep(100); // sparkmax gremlins
+      after = angleEncoder.getPosition().get();
+      System.out.println("  calibrate("+this.myprefix+") pass("+count+ ") absEnc= " +  cc_pos + 
+        " before="+before +"  after=" + after );
+      count++;
+    }
+  }
+
+
+  
+  /**
+   * setNTPrefix - causes the network table entries to be created and updated on
+   * the periodic() call.
+   * 
+   * Use a short string to indicate which MK unit this is.
+   * 
+   * public SwerveModuleMK3 setNTPrefix(String prefix) { NTPrefix = "/MK3-" +
+   * prefix; myprefix = prefix; NTConfig(); return this; }
+   */
+
+  public String getNTPrefix() {
+    return NTPrefix;
+  }
+
+  public void periodic() {
+    // measure everything at same time; these get updated every cycle
+    m_internalAngle = angleEncoder.getPosition().get() * angleCmdInvert * CF_ang_pos;
+    m_internalAngleMod = ModMath.fmod360(m_internalAngle );
+    m_velocity = driveEncoder.getVelocity().get() * CF_drv_vel;
+    m_position = driveEncoder.getPosition().get() * CF_drv_pos;
+    m_externalAngle = absEncoder.getAbsolutePosition().getValueAsDouble() * 360.0;
+  }
+
+  // driveEncoder position 
+  public void setDrivePosition(double position){
+    // set measured_position and encoder to new position.
+    m_position = position;
+    driveEncoder.setPosition(m_position / CF_drv_pos);  //use motor units
+    
+    // sim workaround 
+    simSetDrivePosition(m_position / CF_drv_pos);       //use motor units
+  }
+
+  /**
+   * This is the angle being controlled, so it should be thought of as the real
+   * angle of the wheel.
+   * 
+   * @return SmartMax/Neo internal angle in Rotation2d object [rad]
+   */
+  public Rotation2d getAngleRot2d() {
+    return Rotation2d.fromDegrees(m_internalAngle);
+  }
+
+  public double getAngle() {
+    return m_internalAngle;
+  }
+
+  /**
+   * External Angle is external to the SmartMax/Neo and is the absolute angle
+   * encoder.
+   * 
+   * At power-up, this angle is used to calibrate the SmartMax PID controller.
+   * 
+   */
+  public Rotation2d getAngleExternalRot2d() {
+    return Rotation2d.fromDegrees(m_externalAngle);
+  }
+
+  public double getAngleExternal() {
+    return m_externalAngle;
+  }
+
+  /**
+   * 
+   * @return velocity wheel's units [m/s]
+   */
+  public double getVelocity() {
+    return m_velocity;
+  }
+
+  /**
+   * 
+   * @return Position wheel's units [m]
+   */
+  public double getPosition() {
+    return m_position;
+  }
+
+  // Expose the position with wpi class, [m], [rad]
+  public SwerveModulePosition getSMPosition() {
+    return new SwerveModulePosition(m_position, getAngleRot2d());
+  }
+
+  /**
+   * Set the speed + rotation of the swerve module from a SwerveModuleVelocity object
+   * 
+   * @param desiredState - A SwerveModuleVelocity representing the desired new state
+   *                     of the module
+   */
+  public void setDesiredState(SwerveModuleVelocity state) {
+    // should favor reversing direction over turning > 90 degrees
+    SwerveModuleVelocity opt_state = state.optimize(Rotation2d.fromDegrees(m_internalAngle));
+
+    // use position control on angle with INTERNAL encoder, scaled internally [deg]
+    m_angle_target = opt_state.angle.getDegrees();
+
+    // figure out how far we need to move, target - current, bounded +/-180
+    m_angle_delta = ModMath.delta360(m_angle_target, m_internalAngle);
+    // if we aren't moving, keep the wheels pointed where they are
+    m_angle_delta = (Math.abs(opt_state.velocity) < .01) ? 0.0 : m_angle_delta;
+
+    // now add that delta to unbounded Neo angle, m_internal isn't range bound
+    angleMotorPID.setSetpoint((angleCmdInvert * (m_internalAngle + m_angle_delta))/CF_ang_pos, ControlType.kPosition);
+
+    //save target vel for plots
+    m_vel_target = opt_state.velocity;
+    
+    // use velocity control
+    driveMotorPID.setSetpoint(opt_state.velocity / CF_drv_vel, ControlType.kVelocity);
+  }
+
+  /*
+   * Simulation stuff
+   */
+  SparkSim driveSim = null;
+  SparkSim angleSim = null;
+  CANcoderSimState simAbsEncoder;
+  LinearFilter simAngleActuator;
+  //final double ANGLE_SLEW_RATE = 180.0;// * DT; // [deg/s]
+
+  void simAngleActuator() {    
+    //only run when enabled
+    if (!RobotState.isEnabled()) return;
+    double pos = angleSim.getPosition();
+    SparkRelativeEncoderSim encoder = angleSim.getRelativeEncoderSim();
+    double set_point = angleSim.getSetpoint();
+    //var encoder_invert =encoder.getInverted();
+    //var enc_pos = angleCmdInvert * encoder.getPosition();
+    //var enc_vel = angleCmdInvert * encoder.getVelocity();
+ 
+    // sim'd angle actuator - 1st order response
+    double new_pos = simAngleActuator.calculate(set_point);
+    double vel = (new_pos - pos) / DT;
+    //sim motion
+    angleSim.setPosition(new_pos);
+    encoder.setPosition(angleSim.getPosition());
+    encoder.setVelocity(vel);
+    //sim abs encoder
+    simAbsEncoder.setRawPosition(ModMath.fmod360(angleSim.getPosition()) / 360.0);
+  }
+  
+  public void simulationPeriodic() {
+    simAngleActuator();
+    driveSim.iterate(m_vel_target, 12.0, Constants.DT );
+  }
+
+  public void simulationInit(IRobotSpec spec){
+    if (!Robot.isSimulation()) return;   //skip sim on real    
+    simAbsEncoder = new CANcoderSimState(absEncoder);
+    simAngleActuator = LinearFilter.singlePoleIIR(.025, DT);
+    if (this.mType == SparkMax.class) {
+      DCMotor sim_drive_mtr =  DCMotor.getNEO(1);
+      DCMotor sim_angle_mtr = DCMotor.getNEO(1);
+      driveSim = new SparkMaxSim( ((SparkMax)driveMotor), sim_drive_mtr );
+      angleSim = new SparkMaxSim( ((SparkMax)angleMotor), sim_angle_mtr );      
+    } else {
+      DCMotor sim_drive_mtr =  DCMotor.getNeoVortex(1);
+      DCMotor sim_angle_mtr = DCMotor.getNeoVortex(1);
+      driveSim = new SparkFlexSim( ((SparkFlex)driveMotor), sim_drive_mtr );
+      angleSim = new SparkFlexSim( ((SparkFlex)angleMotor), sim_angle_mtr );   
+    }
+
+    //sets simulated pos to startup based on offset (angleEncoder is absolute)
+    angleSim.setPosition(angleCmdInvert * angleEncoder.getPosition().get());
+    double[] simActInit = { angleCmdInvert * angleEncoder.getPosition().get() };
+    simAngleActuator.reset(simActInit, simActInit);
+  }
+
+  // THIS IS A WORKAROUND
+  // I think the encoder's setPosition() should do this
+  void simSetDrivePosition(double position) {
+    if (driveSim == null) return;   // 
+    driveSim.setPosition(position);
+  }
+
+
+  public class SwerveModuleMK3Watcher extends WatcherCmd {
+    private NetworkTableEntry nte_angle;
+    private NetworkTableEntry nte_angleMod;
+    private NetworkTableEntry nte_delta;
+    private NetworkTableEntry nte_external_angle;
+    private NetworkTableEntry nte_velocity;
+    private NetworkTableEntry nte_position;
+    private NetworkTableEntry nte_angle_target;
+    private NetworkTableEntry nte_vel_target;
+    private NetworkTableEntry nte_motor_current;
+    private NetworkTableEntry nte_applied_output;
+
+    public SwerveModuleMK3Watcher() {
+    }
+
+    @Override
+    public String getTableName() {
+      return NT_Name +"/" + NTPrefix;
+    }
+
+    @Override
+    public void ntcreate() {
+      // direct networktables logging
+      NetworkTable table = getTable();
+      nte_angle = table.getEntry( "m_internalAngle");
+      nte_delta = table.getEntry( "m_angle_delta");
+      nte_angleMod = table.getEntry( "m_internalAngleMod");
+      nte_external_angle = table.getEntry( "m_externalAngle");
+      nte_angle_target = table.getEntry( "m_angle_target");
+      nte_vel_target = table.getEntry( "whl velocity_target");
+      nte_velocity = table.getEntry( "whl velocity");
+      nte_position = table.getEntry( "whl position");
+      nte_motor_current  = table.getEntry( "whl mtr current");
+      nte_applied_output = table.getEntry( "whl mtr apply_out");
+    }
+
+    @Override
+    public void ntupdate() {
+      nte_angle.setDouble(fmt2(m_internalAngle));
+      nte_delta.setDouble(fmt2(m_angle_delta));
+      nte_angleMod.setDouble(fmt2(m_internalAngleMod));
+      nte_external_angle.setDouble(fmt2(m_externalAngle));
+      nte_velocity.setDouble(fmt2(m_velocity));
+      nte_position.setDouble(fmt2(m_position));
+      nte_angle_target.setDouble(fmt2(m_angle_target));
+      nte_vel_target.setDouble(fmt2(m_vel_target));
+      nte_motor_current.setDouble(fmt2(driveMotor.getOutputCurrent().get()));
+      nte_applied_output.setDouble(fmt2(driveMotor.getAppliedOutput().get()));
+    }
+  }  //watcher class
+
+
+  // access the watcher
+  @SuppressWarnings("WPILib.NoDiscard")
+  public Command getWatcher(){
+    return this.new  SwerveModuleMK3Watcher();
+  }
+
+  public static void sleep(long ms) {
+    try {
+      Thread.sleep(ms);
+    } catch (Exception e) {
+    }
+  }
+
+  SparkClosedLoopController getDrivePID() {
+    return driveMotorPID;
+  }
+
+  SparkClosedLoopController getAnglePID() {
+    return angleMotorPID;
+  }
+
+  public void setBrakeMode() {
+    SparkMaxConfig cfg = new SparkMaxConfig();
+    cfg.idleMode(IdleMode.kBrake);
+    driveMotor.configureAsync(cfg, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+    angleMotor.configureAsync(cfg, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+  }
+
+  public void setCoastMode() {
+    SparkMaxConfig cfg = new SparkMaxConfig();
+    cfg.idleMode(IdleMode.kCoast);
+    driveMotor.configureAsync(cfg, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+    angleMotor.configureAsync(cfg, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+  }
+
+}

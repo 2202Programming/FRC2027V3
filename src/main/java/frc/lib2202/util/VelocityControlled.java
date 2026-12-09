@@ -4,7 +4,7 @@
 
 package frc.lib2202.util;
 
-import org.wpilib.command2.Subsystem;
+import org.wpilib.command3.Mechanism;
 
 /** Common API for Velocity controlled sub-systems where:
  *      hardware motor controller in velocity mode
@@ -18,7 +18,7 @@ import org.wpilib.command2.Subsystem;
  *  
  *  Main goal is to reuse simple tests with different devices
  */
-public interface VelocityControlled extends Subsystem {
+public interface VelocityControlled extends Mechanism {
 
 public double getSetpoint();
 public void setSetpoint(double position);

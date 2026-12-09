@@ -4,7 +4,7 @@
 
 package frc.lib2202.util;
 
-import org.wpilib.command2.Command;
+import org.wpilib.command3.Command;
 import org.wpilib.driverstation.DriverStationErrors;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.hardware.bus.CANPort;
@@ -33,7 +33,7 @@ import com.revrobotics.spark.config.SparkFlexConfig;
 import com.revrobotics.spark.config.SparkMaxConfig;
 
 import frc.lib2202.Constants;
-import frc.lib2202.command.WatcherCmd;
+import frc.lib2202.command3.WatcherCmd;
 
 /**
  * Provides an servo-like interface to a Spark based motor controller.

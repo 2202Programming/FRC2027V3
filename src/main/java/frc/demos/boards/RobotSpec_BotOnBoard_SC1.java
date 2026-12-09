@@ -6,16 +6,16 @@ import static org.wpilib.units.Units.FeetPerSecond;
 import org.wpilib.hardware.power.PowerDistribution;
 import org.wpilib.hardware.power.PowerDistribution.ModuleType;
 import org.wpilib.tunable.Selectable;
-import org.wpilib.command2.button.CommandNiDsPS4Controller;
-import org.wpilib.command2.button.CommandXboxController;
+import org.wpilib.command3.button.CommandNiDsPS4Controller;
+import org.wpilib.command3.button.CommandXboxController;
 
 
-import org.wpilib.command2.Command;
+import org.wpilib.command3.Command;
 import frc.lib2202.builder.IRobotSpec;
 import frc.lib2202.builder.RobotContainer;
 import frc.lib2202.builder.RobotLimits;
-import frc.lib2202.builder.SubsystemConfig;
-import frc.lib2202.subsystem.hid.HID_Subsystem;
+import frc.lib2202.mechanism.hid.HID_Subsystem;
+import frc.lib2202.builder.MechanismConfig;
 
 import static frc.demos.Constants.PDP;
 
@@ -23,7 +23,7 @@ import static frc.demos.Constants.PDP;
 public class RobotSpec_BotOnBoard_SC1 implements IRobotSpec {
   // Bot On Board SystemCore
   // $env:serialnum = "SC-TBD"
-  final SubsystemConfig ssconfig = new SubsystemConfig("BotOnBoard_SC1", "SC-TBD")
+  final MechanismConfig ssconfig = new MechanismConfig("BotOnBoard_SC1", "SC-TBD")
       // Add the subsystems or components use by this Bot-on-Board    
       // Bot-On-Board can always use controlers for test binding
        .add(HID_Subsystem.class, "DC", () -> {
@@ -62,7 +62,7 @@ public class RobotSpec_BotOnBoard_SC1 implements IRobotSpec {
   @SuppressWarnings("unused")
   @Override
   public void setBindings() {
-    HID_Subsystem dc = RobotContainer.getSubsystemOrNull("DC");
+    HID_Subsystem dc = RobotContainer.getMechanismOrNull("DC");
     if (dc == null ){
         // BOB doesn't need DC. Return early if DC doesn't exist
         System.out.println("Warning: DC doesn't exist not setting bindings");

@@ -8,10 +8,11 @@ import static org.wpilib.units.Units.DegreesPerSecond;
 import static org.wpilib.units.Units.FeetPerSecond;
 
 import org.wpilib.tunable.Selectable;
-import org.wpilib.command2.Command;
-import frc.lib2202.subsystem.swerve.IHeadingProvider;
-import frc.lib2202.subsystem.swerve.config.ChassisConfig;
-import frc.lib2202.subsystem.swerve.config.ModuleConfig;
+import org.wpilib.command3.Command;
+
+import frc.lib2202.mechanism.swerve.IHeadingProvider;
+import frc.lib2202.mechanism.swerve.config.ChassisConfig;
+import frc.lib2202.mechanism.swerve.config.ModuleConfig;
 import frc.lib2202.util.BetterAutoChooser;
 
 /**

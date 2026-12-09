@@ -2,11 +2,12 @@ package frc.lib2202.builder;
 
 import static org.wpilib.units.Units.DegreesPerSecond;
 import static org.wpilib.units.Units.FeetPerSecond;
-import static frc.lib2202.Constants.MperFT;
 
-import frc.lib2202.subsystem.swerve.IHeadingProvider;
-import frc.lib2202.subsystem.swerve.config.ChassisConfig;
-import frc.lib2202.subsystem.swerve.config.ModuleConfig;
+import frc.lib2202.mechanism.swerve.IHeadingProvider;
+import frc.lib2202.mechanism.swerve.config.ChassisConfig;
+import frc.lib2202.mechanism.swerve.config.ModuleConfig;
+
+import static frc.lib2202.Constants.MperFT;
 
 //copy or extend this code for your robot - remember to override:
 // TBD
@@ -34,8 +35,8 @@ public class RobotSpecDefault implements IRobotSpec {
             kSteeringGR,    // []
             kDriveGR);      // []
 
-    // SubsystemConfig gets registered in static array to match serial number at Construct call
-    SubsystemConfig subsystemConfig = new SubsystemConfig("DEFAULT:bot-On-Board", "00000000");
+    // MechanismConfig gets registered in static array to match serial number at Construct call
+    MechanismConfig MechanismConfig = new MechanismConfig("DEFAULT:bot-On-Board", "00000000");
 
     @Override
     public RobotLimits getRobotLimits() {
@@ -45,7 +46,7 @@ public class RobotSpecDefault implements IRobotSpec {
     @Override
     public IHeadingProvider getHeadingProvider() {
         return null;  // no sensors in default, example for your bot's Spec:
-        //return RobotContainer.getSubsystem(Sensors.class);
+        //return RobotContainer.getMechanism(Sensors.class);
     }
 
     @Override
