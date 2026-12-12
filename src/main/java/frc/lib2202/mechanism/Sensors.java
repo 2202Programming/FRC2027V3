@@ -115,7 +115,6 @@ public class Sensors implements Mechanism, IHeadingProvider {
         else
           simulationPeriodic();
         coroutine.wait(Milliseconds.of(20)); // 50Hz poll time. 
-        coroutine.yield();
       }
     }).named("Sensors Periodic"));
 
