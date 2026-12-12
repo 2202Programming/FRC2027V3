@@ -7,6 +7,7 @@ import java.util.function.Function;
 
 import org.wpilib.command3.Mechanism;
 import org.wpilib.driverstation.DriverStationErrors;
+import org.wpilib.framework.RobotBase;
 import org.wpilib.hardware.bus.CANPort;
 import org.wpilib.hardware.hal.can.CANJNI;
 import org.wpilib.hardware.hal.can.CANStatus;
@@ -16,6 +17,7 @@ import org.wpilib.networktables.NetworkTable;
 import org.wpilib.networktables.NetworkTableEntry;
 import org.wpilib.networktables.NetworkTableInstance;
 import org.wpilib.system.Timer;
+import static org.wpilib.units.Units.Milliseconds;
 
 import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.hardware.Pigeon2;
@@ -106,6 +108,17 @@ public class Sensors implements Mechanism, IHeadingProvider {
   }
 
   public Sensors(int pigeon_can_id, CANPort canPort) {
+    setDefaultCommand(run(coroutine -> {
+      while (true) {
+        if(RobotBase.isReal())
+          periodic();
+        else
+          simulationPeriodic();
+        coroutine.wait(Milliseconds.of(20)); // 50Hz poll time. 
+        coroutine.yield();
+      }
+    }).named("Sensors Periodic"));
+
     // alocate sensors
     m_canStatus = new CANStatus();
     m_canPort = canPort;
@@ -165,7 +178,6 @@ public class Sensors implements Mechanism, IHeadingProvider {
     AllianceAwareGyroReset.AddRotationCallback(this::setRotation2d);
   }
 
-  //TODO - make a default cmd for all opmodes
   private void periodic() {
     // CCW positive
     m_yaw_Z = ModMath.fmod360_2(m_pigeon.getRotation3d().getZ() * 180.0 / Math.PI
@@ -205,7 +217,6 @@ public class Sensors implements Mechanism, IHeadingProvider {
     simInit = true;
   }
 
-  @Override
   public void simulationPeriodic() {
     if (!simInit) setupSimulation();    
     if (sdt == null) return;
@@ -215,7 +226,6 @@ public class Sensors implements Mechanism, IHeadingProvider {
     simPigeon.setAngularVelocityZ(yaw_rate);
     
   }
-   
 
   public void log() {
     //grab rounding funcs from watcher, todo make this use watchercmd apply() not needed then
