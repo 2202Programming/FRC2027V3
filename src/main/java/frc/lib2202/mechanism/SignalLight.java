@@ -5,13 +5,14 @@
 package frc.lib2202.mechanism;
 
 import org.wpilib.hardware.discrete.DigitalOutput;
-import org.wpilib.command3.Command;
+import static org.wpilib.units.Units.Seconds;
 
-//import frc.robot2025.Constants.DigitalIO;
+import org.wpilib.command3.Command;
+import org.wpilib.command3.Mechanism;
 
 /** Add your docs here. */
 
-public class SignalLight {
+public class SignalLight implements Mechanism{
 
     public enum Color { 
         OFF(0),
@@ -34,12 +35,6 @@ public class SignalLight {
     final DigitalOutput d0;
     final DigitalOutput d1;
     final DigitalOutput d2;
-
-    /*
-    public SignalLight() {
-        this(DigitalIO.SignalLight1, DigitalIO.SignalLight2, DigitalIO.SignalLight3);
-    }
-    */
     
     public SignalLight(int dio1, int dio2, int dio3) {
         d0 = new DigitalOutput(dio1);
@@ -58,44 +53,20 @@ public class SignalLight {
     }
 
     public Command getColorCommand(Color c) {
-        return new InstantCommand(() -> {
+        return run(coroutine -> {
             setLight(c);
-        } );
+        }).named("Instant " + c + " Command");
     }
-
 
     public Command getDemoCommand() {
-        return this.new DemoCommand();
-    }
-
-    public class DemoCommand extends Command {
-        int color;
-        int frameCount;
-
-        /** Creates a new SetLight. */
-        public DemoCommand() { }
-
-        // Called when the command is initially scheduled.
-        @Override
-        public void initialize() {
-            frameCount = 0;
-            color = 0;
-        }
-
-        // Called every time the scheduler runs while the command is scheduled.
-        @Override
-        public void execute() { 
-            if (frameCount++ % 50 == 0) {
+        return run(coroutine -> {
+            int color = 0;
+            while(true){
                 color++;
                 setLight(color);
+                System.out.println("Color is " + color);
+                coroutine.wait(Seconds.of(1));
             }
-        }
-
-        // Returns true when the command should end.
-        @Override
-        public boolean isFinished() {
-            return false;
-        }
+        }).named("Demo Light Command");
     }
-
 }
