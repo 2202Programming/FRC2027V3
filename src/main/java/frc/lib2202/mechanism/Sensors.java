@@ -180,6 +180,13 @@ public class Sensors implements Mechanism, IHeadingProvider {
     AllianceAwareGyroReset.AddRotationCallback(this::setRotation2d);
   }
 
+ /**
+  * Vestige of CommandV2/Subsystem arch, converted into the default
+  * command for this mechanism.
+  * 
+  * @see org.wpilib.command3.Mechanism#setDefaultCommand(org.wpilib.command3.Command)
+  * @see {@link #simulationPeriodic() simulationPeriodic} for simulation support
+  */
   private void periodic() {
     // CCW positive
     m_yaw_Z = ModMath.fmod360_2(m_pigeon.getRotation3d().getZ() * 180.0 / Math.PI
