@@ -108,6 +108,9 @@ public class Sensors implements Mechanism, IHeadingProvider {
   }
 
   public Sensors(int pigeon_can_id, CANPort canPort) {
+
+    // Default state is querying the sensors at 50Hz
+    // https://docs.wpilib.org/en/latest/docs/software/commandbased/commands-v3/migration-guide.html#subsystems-become-mechanisms
     setDefaultCommand(run(coroutine -> {
       while (true) {
         if(RobotBase.isReal())
