@@ -113,9 +113,8 @@ public class Sensors implements Mechanism, IHeadingProvider {
     // https://docs.wpilib.org/en/latest/docs/software/commandbased/commands-v3/migration-guide.html#subsystems-become-mechanisms
     setDefaultCommand(run(coroutine -> {
       while (true) {
-        if(RobotBase.isReal())
-          periodic();
-        else
+        periodic();
+        if(!RobotBase.isReal())
           simulationPeriodic();
         coroutine.wait(Milliseconds.of(20)); // 50Hz poll time. 
       }
